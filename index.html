@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ตบจังหวะ AR ม.1</title>
+<meta name="claude:search" content="เกมดนตรี ม.1 ฝึกค่าตัวโน้ตและจังหวะบน iPad ใช้กล้องหน้าจับการโบกมือตามโน้ตที่เลื่อนลงมา และอยู่นิ่งเมื่อเจอตัวหยุด">
+<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#ece9ff;--card:#fff;--ink:#1c1647;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#14103a;--card:#2a2170;--ink:#fff}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#14103a;--card:#2a2170;--ink:#fff}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:Mitr,Thonburi,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+#stage{position:relative;height:100%}
+video,#cv{position:absolute;inset:0;width:100%;height:100%}
+video{object-fit:cover;transform:scaleX(-1)}#cv{touch-action:none}
+.panel{position:absolute;left:12px;right:12px;background:var(--card);border-radius:24px;padding:10px 16px;text-align:center;font-size:clamp(17px,2.8vw,26px)}
+#top{top:12px}#menu{top:30%}
+button{font:600 22px Mitr,Thonburi,sans-serif;border:0;border-radius:99px;padding:12px 24px;margin:6px;background:#5b3fd6;color:#fff}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div id="stage">
+<video id="cam" playsinline muted autoplay></video>
+<canvas id="cv"></canvas>
+<div class="panel" id="top">🥁 <b>ตบจังหวะตามโน้ต</b></div>
+<div class="panel" id="menu">วาง iPad ให้นิ่ง ยืนให้ตัวอยู่กลางจอ<br>โบกมือในกรอบเมื่อโน้ตถึงเส้น เจอตัวหยุดให้อยู่นิ่ง<br>ตัวดำ 1 จังหวะ ▪ ตัวขาว 2 จังหวะ ▪ เขบ็ตหนึ่งชั้น ½ จังหวะ<br><span id="result"></span><br><button onclick="start(70)">ง่าย</button><button onclick="start(85)">กลาง</button><button onclick="start(100)">ท้าทาย</button></div>
+</div>
+<script>
+const $=id=>document.getElementById(id),cv=$('cv'),x=cv.getContext('2d'),small=document.createElement('canvas');
+small.width=80;small.height=60;const sx=small.getContext('2d',{willReadFrequently:true});
+let notes=[],t0=0,beat=1,playing=false,prev=null,ac,score=0,level=[0,0],on=[false,false],msg='';
+function tone(f,d=.08){try{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.setValueAtTime(.2,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
+const now=()=>performance.now()/1000;
+async function start(bpm){
+ try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}
+ if(!$('cam').srcObject){try{$('cam').srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'}});await $('cam').play()}catch(e){msg='กล้องไม่เปิด ให้แตะกรอบแทน'}}
+ beat=60/bpm;notes=[];let b=4,side=0;
+ const pool=['q','q','h','e','r'];
+ ['q','q','q','r','h','q','r','e'].concat(Array.from({length:12},()=>pool[Math.random()*5|0])).forEach(k=>{
+  const s=side++%2;
+  if(k==='e')notes.push({k,s,b},{k,s,b:b+.5});else notes.push({k,s,b});
+  b+=k==='h'?2:1});
+ t0=now();score=0;playing=true;notes.last=-1;notes.end=b+1;
+ $('menu').hidden=true;
+}
+const zone=s=>({x:s?cv.width*.66:cv.width*.02,y:cv.height*.4,w:cv.width*.32,h:cv.height*.55});
+function hit(s){
+ if(!playing)return;const t=now()-t0;
+ const n=notes.find(n=>!n.done&&n.k!=='r'&&n.s===s&&Math.abs(n.b*beat-t)<.35);
+ if(n){n.done=true;score++;msg='✅ ตรงจังหวะ';tone(s?660:520,.2)}
+}
+function motion(){
+ const v=$('cam');if(!v.videoWidth)return;
+ const k=Math.max(cv.width/v.videoWidth,cv.height/v.videoHeight),w=cv.width/k,h=cv.height/k;
+ sx.setTransform(-1,0,0,1,80,0);sx.drawImage(v,(v.videoWidth-w)/2,(v.videoHeight-h)/2,w,h,0,0,80,60);
+ const p=sx.getImageData(0,0,80,60).data;
+ if(prev)[0,1].forEach(s=>{let c=0,all=0;for(let j=24;j<57;j++)for(let i=s?53:2;i<(s?78:27);i++){const q=(j*80+i)*4;all++;if(Math.abs(p[q]-prev[q])+Math.abs(p[q+1]-prev[q+1])+Math.abs(p[q+2]-prev[q+2])>70)c++}
+  level[s]=c/all;
+  if(!on[s]&&level[s]>.12){on[s]=true;hit(s)}else if(level[s]<.06)on[s]=false});
+ prev=p;
+}
+function symbol(k,px,py,r){
+ x.save();x.translate(px,py);x.fillStyle='#fff';x.beginPath();x.arc(0,0,r*1.5,0,7);x.fill();
+ x.strokeStyle=x.fillStyle='#1c1647';x.lineWidth=r*.18;x.lineJoin=x.lineCap='round';x.beginPath();
+ if(k==='r'){x.lineWidth=r*.25;x.moveTo(-r*.2,-r);x.lineTo(r*.3,-r*.4);x.lineTo(-r*.2,r*.1);x.lineTo(r*.3,r*.6);x.quadraticCurveTo(-r*.5,r*.3,0,r);x.stroke()}
+ else{x.ellipse(-r*.2,r*.5,r*.48,r*.34,-.4,0,7);k==='h'?x.stroke():x.fill();x.beginPath();x.moveTo(r*.22,r*.4);x.lineTo(r*.22,-r);if(k==='e')x.quadraticCurveTo(r*.3,-r*.4,r*.8,-r*.2);x.stroke()}
+ x.restore();
+}
+function frame(){
+ requestAnimationFrame(frame);
+ if(cv.width!==cv.clientWidth||cv.height!==cv.clientHeight){cv.width=cv.clientWidth;cv.height=cv.clientHeight}
+ x.clearRect(0,0,cv.width,cv.height);motion();
+ if(!playing)return;
+ const t=now()-t0,b=Math.floor(t/beat),line=cv.height*.65,r=Math.min(cv.width,cv.height)*.05;
+ if(b!==notes.last){notes.last=b;tone(b<4?1200:900,.05)}
+ [0,1].forEach(s=>{const z=zone(s);x.fillStyle=on[s]?'#ffd23f88':'#5b3fd644';x.fillRect(z.x,z.y,z.w,z.h);x.fillStyle='#ffd23f';x.fillRect(z.x,line-3,z.w,6)});
+ for(const n of notes){
+  const d=n.b*beat-t;
+  if(n.k==='r'&&!n.done){
+   if(d<-.25*beat&&d>-.75*beat&&Math.max(...level)>.12)n.moved=true;
+   if(d<-.75*beat){n.done=true;if(!n.moved){score++;msg='✅ หยุดได้ดี'}else msg='🤫 ตัวหยุดต้องอยู่นิ่ง'}
+  }
+  if(!n.done&&d<2*beat&&d>-beat){const z=zone(n.s);symbol(n.k,z.x+z.w/2,line-d/(2*beat)*(line-cv.height*.18),r)}
+ }
+ $('top').innerHTML=b<4?'เตรียมตัว <b>'+(4-b)+'</b>':`คะแนน <b>${score}</b> / ${notes.length} ▪ ${msg}`;
+ if(t>notes.end*beat){playing=false;msg='';const pc=Math.round(score/notes.length*100);$('result').textContent=`ได้ ${score}/${notes.length} (${pc}%) ${'⭐'.repeat(pc>=80?3:pc>=50?2:1)}`;$('menu').hidden=false}
+}
+cv.onpointerdown=e=>{const r=cv.getBoundingClientRect();hit(e.clientX-r.left>r.width/2?1:0)};
+frame();
+</script>
+</body>
+</html>
